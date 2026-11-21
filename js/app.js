@@ -120,8 +120,19 @@
     const resultsCountEl = document.getElementById("results-count");
     const activeTagsEl = document.getElementById("active-tags");
 
-    // Default sort order: descending (from latest added #604 down to #1)
+    // Default sort order: descending (from latest added #N down to #1)
     let sortDirection = "desc";
+
+    // Dynamically update sort buttons with the actual highest track order
+    const maxTrackOrder = data.reduce((max, t) => Math.max(max, t.order || 0), 0);
+    if (btnSortDesc && maxTrackOrder > 0) {
+      btnSortDesc.textContent = `↓ Od najnowszych (#${maxTrackOrder} → #1)`;
+      btnSortDesc.title = `Od ostatnio dodanych (#${maxTrackOrder} → #1)`;
+    }
+    if (btnSortAsc && maxTrackOrder > 0) {
+      btnSortAsc.textContent = `↑ Od pierwszego (#1 → #${maxTrackOrder})`;
+      btnSortAsc.title = `Od początku playlisty (#1 → #${maxTrackOrder})`;
+    }
 
     // Populate Genre options
     const genresSet = new Set();

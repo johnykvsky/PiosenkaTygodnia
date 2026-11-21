@@ -1,4 +1,4 @@
-// Piosenka Tygodnia — Spotify playlist dataset (604 tracks, covers, genres, durations)
+// Piosenka Tygodnia — Spotify playlist dataset (610 tracks, covers, genres, durations)
 window.PIOSENKA_DATA = [
   {
     "order": 1,
@@ -10389,5 +10389,109 @@ window.PIOSENKA_DATA = [
     "cover": "assets/covers/the-ocean-phanerozoic-ii-mesozoic-cenozoic-8af523f1.jpg",
     "addedDate": "2026-10-08",
     "spotifyUrl": "https://open.spotify.com/track/0ontughxaUxe6EQD7d9gFf"
+  },
+  {
+    "order": 605,
+    "artist": "Leprous",
+    "primaryArtist": "Leprous",
+    "artists": [
+      "Leprous"
+    ],
+    "title": "Atonement",
+    "album": "Melodies Of Atonement",
+    "releaseYear": "2024",
+    "durationSeconds": 289,
+    "durationMs": 289197,
+    "genre": "Rock",
+    "cover": "assets/covers/leprous-melodies-of-atonement-00739448.jpg",
+    "addedDate": "2026-10-31",
+    "spotifyUrl": "https://open.spotify.com/track/5AnviKzYMjjJun5bsdSK11"
+  },
+  {
+    "order": 606,
+    "artist": "John Norum",
+    "primaryArtist": "John Norum",
+    "artists": [
+      "John Norum"
+    ],
+    "title": "Heart Of Stone - Live",
+    "album": "Face It Live '97",
+    "releaseYear": "1998",
+    "durationSeconds": 218,
+    "durationMs": 217600,
+    "genre": "Rock",
+    "cover": "assets/covers/john-norum-face-it-live-97-5593bbc0.jpg",
+    "addedDate": "2026-10-31",
+    "spotifyUrl": "https://open.spotify.com/track/5C0MbtzAAplgIlqV4F3QY7"
+  },
+  {
+    "order": 607,
+    "artist": "Sophie Hunger",
+    "primaryArtist": "Sophie Hunger",
+    "artists": [
+      "Sophie Hunger"
+    ],
+    "title": "Le vent nous portera",
+    "album": "1983",
+    "releaseYear": "2010",
+    "durationSeconds": 226,
+    "durationMs": 226184,
+    "genre": "Rock",
+    "cover": "assets/covers/sophie-hunger-1983-145cde94.jpg",
+    "addedDate": "2026-10-31",
+    "spotifyUrl": "https://open.spotify.com/track/0UC6CJgTFCikxLJZMNw8Xu"
+  },
+  {
+    "order": 608,
+    "artist": "Gregor Hilden, Hans D. Riesop, The Tone Company",
+    "primaryArtist": "Gregor Hilden",
+    "artists": [
+      "Gregor Hilden",
+      "Hans D. Riesop",
+      "The Tone Company"
+    ],
+    "title": "I Wonder Why",
+    "album": "Compared to What ...?",
+    "releaseYear": "2011",
+    "durationSeconds": 201,
+    "durationMs": 200751,
+    "genre": "Rock",
+    "cover": "assets/covers/gregor-hilden-compared-to-what-60bd70ef.jpg",
+    "addedDate": "2026-10-31",
+    "spotifyUrl": "https://open.spotify.com/track/1qExH4pM0IVmtgEwYYVpnK"
+  },
+  {
+    "order": 609,
+    "artist": "Greta Van Fleet",
+    "primaryArtist": "Greta Van Fleet",
+    "artists": [
+      "Greta Van Fleet"
+    ],
+    "title": "Tear It Down",
+    "album": "Tear It Down",
+    "releaseYear": "2026",
+    "durationSeconds": 264,
+    "durationMs": 263727,
+    "genre": "Rock",
+    "cover": "assets/covers/greta-van-fleet-tear-it-down-bb501225.jpg",
+    "addedDate": "2026-10-31",
+    "spotifyUrl": "https://open.spotify.com/track/1JRJoWhWj91n7TxgxVDBbY"
+  },
+  {
+    "order": 610,
+    "artist": "Beth Gibbons",
+    "primaryArtist": "Beth Gibbons",
+    "artists": [
+      "Beth Gibbons"
+    ],
+    "title": "Whispering Love",
+    "album": "Lives Outgrown",
+    "releaseYear": "2024",
+    "durationSeconds": 370,
+    "durationMs": 370266,
+    "genre": "Alternatywa / Indie",
+    "cover": "assets/covers/beth-gibbons-lives-outgrown-d243dee6.jpg",
+    "addedDate": "2026-10-31",
+    "spotifyUrl": "https://open.spotify.com/track/14RAbRapI0AOy2Vx95UsO6"
   }
 ];
