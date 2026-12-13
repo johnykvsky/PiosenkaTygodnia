@@ -8,48 +8,44 @@ Użycie:
 """
 
 import argparse
-import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
 import unicodedata
 import urllib.request
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Optional, Set, Tuple
 
-try:
-    from PIL import Image
-except ImportError:
-    Image = None
+# Wspólne helpery i mapa gatunków z build_data.py (jedno źródło prawdy dla
+# nazw plików okładek i pobierania). Import jest celowo bez try/except:
+# jeśli się nie powiedzie, skrypt ma się zatrzymać, a nie po cichu zgadywać gatunki.
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, SCRIPT_DIR)
+from build_data import (  # noqa: E402
+    ARTIST_GENRE_MAP,
+    PLAYLIST_ID,
+    USER_AGENT,
+    Image,
+    download_and_optimize_image,
+    slugify,
+    write_text_atomic,
+)
 
 # Ścieżki bazowe
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 BASE_DIR = os.path.dirname(SCRIPT_DIR)
 COVERS_DIR = os.path.join(BASE_DIR, "assets", "covers")
 DATA_JS_PATH = os.path.join(BASE_DIR, "js", "data.js")
 INDEX_HTML_PATH = os.path.join(BASE_DIR, "index.html")
 UPDATE_DIR = os.path.join(BASE_DIR, "update")
 UPDATE_JSON_PATH = os.path.join(UPDATE_DIR, "update.json")
-UPDATE_JS_PATH = os.path.join(UPDATE_DIR, "update.js")
 
-PLAYLIST_ID = "0FrlCdqFAI5kqSDjKh1oJ5"
-USER_AGENT = (
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+DEFAULT_GENRE = "Rock"
+TRACK_FIELDS = (
+    "order", "artist", "primaryArtist", "artists", "title", "album", "releaseYear",
+    "durationSeconds", "durationMs", "genre", "cover", "addedDate", "spotifyUrl",
 )
-TARGET_MIN_SIDE = 200
-JPEG_QUALITY = 85
-
-# Import mapy gatunków i funkcji pomocniczych z build_data.py
-try:
-    sys.path.insert(0, SCRIPT_DIR)
-    from build_data import ARTIST_GENRE_MAP as IMPORTED_GENRE_MAP
-except Exception:
-    IMPORTED_GENRE_MAP = {}
-
-ARTIST_GENRE_MAP = IMPORTED_GENRE_MAP
 
 
 def normalize_str(s: str) -> str:
@@ -63,58 +59,8 @@ def normalize_str(s: str) -> str:
     return s.lower().strip()
 
 
-def slugify(artist: str, album: str) -> str:
-    """Generuje unikalny slug dla pliku okładki (zgodny z build_data.py)."""
-    raw = f"{artist}-{album}".lower()
-    pl_map = str.maketrans("ąćęłńóśźż", "acelnoszz")
-    raw = raw.translate(pl_map)
-    raw = unicodedata.normalize("NFD", raw)
-    raw = "".join(ch for ch in raw if unicodedata.category(ch) != "Mn")
-    slug = re.sub(r"[^a-z0-9]+", "-", raw).strip("-")
-    h = hashlib.md5(f"{artist}|{album}".encode("utf-8")).hexdigest()[:8]
-    return f"{slug[:55]}-{h}"
-
-
-def download_and_optimize_image(url: str, dest: str) -> bool:
-    """Pobiera i optymalizuje okładkę do formatu JPEG (min. 200px, LANCZOS, jakość 85%)."""
-    if os.path.exists(dest) and os.path.getsize(dest) > 1500:
-        return True
-    if not url:
-        return False
-    try:
-        subprocess.run(
-            ["curl", "-sL", "-A", USER_AGENT, "-o", dest, url],
-            check=True,
-            timeout=20,
-        )
-        if not os.path.exists(dest) or os.path.getsize(dest) <= 500:
-            return False
-
-        if Image is not None:
-            with Image.open(dest) as img:
-                w, h = img.size
-                if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
-                    rgba = img.convert("RGBA")
-                    bg = Image.new("RGB", rgba.size, (25, 28, 36))
-                    bg.paste(rgba, mask=rgba.split()[3])
-                    img = bg
-                elif img.mode != "RGB":
-                    img = img.convert("RGB")
-
-                short_side = min(w, h)
-                if short_side > TARGET_MIN_SIDE:
-                    scale = TARGET_MIN_SIDE / float(short_side)
-                    new_w = max(TARGET_MIN_SIDE, int(round(w * scale)))
-                    new_h = max(TARGET_MIN_SIDE, int(round(h * scale)))
-                    img = img.resize((new_w, new_h), Image.Resampling.LANCZOS)
-
-                tmp_path = dest + ".tmp.jpg"
-                img.save(tmp_path, format="JPEG", quality=JPEG_QUALITY, optimize=True, progressive=True)
-            os.replace(tmp_path, dest)
-        return True
-    except Exception as e:
-        print(f"  [!] Błąd pobierania okładki ({url} -> {dest}): {e}")
-        return False
+def write_json(path: str, data) -> None:
+    write_text_atomic(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
 
 def load_existing_tracks() -> List[Dict]:
@@ -131,60 +77,67 @@ def load_existing_tracks() -> List[Dict]:
 
 
 def save_tracks_to_data_js(tracks: List[Dict]) -> None:
-    """Zapisuje zaktualizowaną listę utworów do pliku js/data.js."""
+    """Zapisuje zaktualizowaną listę utworów do pliku js/data.js (atomowo)."""
     header = (
         f"// Piosenka Tygodnia — Spotify playlist dataset "
         f"({len(tracks)} tracks, covers, genres, durations)\n"
     )
     data_json = json.dumps(tracks, ensure_ascii=False, indent=2)
-    with open(DATA_JS_PATH, "w", encoding="utf-8") as f:
-        f.write(f"{header}window.PIOSENKA_DATA = {data_json};\n")
+    write_text_atomic(DATA_JS_PATH, f"{header}window.PIOSENKA_DATA = {data_json};\n")
 
 
-def update_index_html(total_tracks: int, max_order: int) -> None:
-    """Aktualizuje statyczne liczniki w index.html."""
+# (opis, wzorzec, zamiana) — każdy wzorzec musi coś trafić, inaczej ostrzegamy
+def _index_html_replacements(total_tracks: int, max_order: int) -> List[Tuple[str, str, str]]:
+    return [
+        (
+            "meta description",
+            r'(content="Piosenka Tygodnia — katalog i statystyki wspólnej playlisty muzycznej \()\d+(\s+utwor[a-ząćęłńóśźż]*\))',
+            rf"\g<1>{total_tracks} utworów)",
+        ),
+        (
+            "meta og/twitter description",
+            r'(content="Katalog i statystyki playlisty Piosenka Tygodnia — )\d+(\s+utwor[a-ząćęłńóśźż]*,)',
+            rf"\g<1>{total_tracks} utworów,",
+        ),
+        (
+            "tooltip „Od ostatnio dodanych”",
+            r'title="Od ostatnio dodanych \(#\d+ → #1\)"',
+            f'title="Od ostatnio dodanych (#{max_order} → #1)"',
+        ),
+        (
+            "przycisk „Od najnowszych”",
+            r'↓ Od najnowszych \(#\d+ → #1\)',
+            f"↓ Od najnowszych (#{max_order} → #1)",
+        ),
+        (
+            "tooltip „Od początku playlisty”",
+            r'title="Od początku playlisty \(#1 → #\d+\)"',
+            f'title="Od początku playlisty (#1 → #{max_order})"',
+        ),
+        (
+            "przycisk „Od pierwszego”",
+            r'↑ Od pierwszego \(#1 → #\d+\)',
+            f"↑ Od pierwszego (#1 → #{max_order})",
+        ),
+    ]
+
+
+def update_index_html(total_tracks: int, max_order: int) -> List[str]:
+    """Aktualizuje statyczne liczniki w index.html. Zwraca listę elementów, których nie znaleziono."""
     if not os.path.exists(INDEX_HTML_PATH):
-        return
+        return ["index.html (brak pliku)"]
 
     with open(INDEX_HTML_PATH, "r", encoding="utf-8") as f:
         html = f.read()
 
-    # Aktualizacja opisu meta
-    html = re.sub(
-        r'(content="Piosenka Tygodnia — katalog i statystyki wspólnej playlisty muzycznej \()\d+(\s+utwor[a-ząćęłńóśźż]*\))',
-        rf"\g<1>{total_tracks} utworów)",
-        html,
-    )
-    html = re.sub(
-        r'(content="Katalog i statystyki playlisty Piosenka Tygodnia — )\d+(\s+utwor[a-ząćęłńóśźż]*,)',
-        rf"\g<1>{total_tracks} utworów,",
-        html,
-    )
+    missing = []
+    for label, pattern, repl in _index_html_replacements(total_tracks, max_order):
+        html, n = re.subn(pattern, repl, html)
+        if n == 0:
+            missing.append(label)
 
-    # Aktualizacja przycisków sortowania
-    html = re.sub(
-        r'title="Od ostatnio dodanych \(#\d+ → #1\)"',
-        f'title="Od ostatnio dodanych (#{max_order} → #1)"',
-        html,
-    )
-    html = re.sub(
-        r'↓ Od najnowszych \(#\d+ → #1\)',
-        f"↓ Od najnowszych (#{max_order} → #1)",
-        html,
-    )
-    html = re.sub(
-        r'title="Od początku playlisty \(#1 → #\d+\)"',
-        f'title="Od początku playlisty (#1 → #{max_order})"',
-        html,
-    )
-    html = re.sub(
-        r'↑ Od pierwszego \(#1 → #\d+\)',
-        f"↑ Od pierwszego (#1 → #{max_order})",
-        html,
-    )
-
-    with open(INDEX_HTML_PATH, "w", encoding="utf-8") as f:
-        f.write(html)
+    write_text_atomic(INDEX_HTML_PATH, html)
+    return missing
 
 
 def fetch_live_spotify_playlist() -> List[Dict]:
@@ -265,6 +218,13 @@ def extract_track_id(url_or_uri: str) -> str:
     return clean.split("/")[-1].split(":")[-1]
 
 
+def track_key(track: Dict) -> Tuple[str, str]:
+    """Klucz (wykonawca, tytuł) do wykrywania duplikatów niezależnie od ID utworu."""
+    artist = normalize_str(track.get("primaryArtist", "") or track.get("artist", ""))
+    title = normalize_str(track.get("title", ""))
+    return artist, title
+
+
 def build_existing_indexes(existing_tracks: List[Dict]) -> Tuple[Set[str], Set[Tuple[str, str]]]:
     """Buduje zbiory identyfikatorów i kluczy dla istniejących utworów."""
     ids: Set[str] = set()
@@ -274,12 +234,92 @@ def build_existing_indexes(existing_tracks: List[Dict]) -> Tuple[Set[str], Set[T
         tid = extract_track_id(t.get("spotifyUrl", ""))
         if tid:
             ids.add(tid)
-        artist = normalize_str(t.get("primaryArtist", "") or t.get("artist", ""))
-        title = normalize_str(t.get("title", ""))
+        artist, title = track_key(t)
         if artist and title:
             artist_title_keys.add((artist, title))
 
     return ids, artist_title_keys
+
+
+def build_artist_genres(existing_tracks: List[Dict]) -> Dict[str, str]:
+    """Najczęstszy gatunek każdego wykonawcy w obecnej bazie (z uwzględnieniem ręcznych poprawek)."""
+    counters: Dict[str, Counter] = {}
+    for t in existing_tracks:
+        artist = normalize_str(t.get("primaryArtist", ""))
+        genre = t.get("genre")
+        if artist and genre:
+            counters.setdefault(artist, Counter())[genre] += 1
+    return {artist: c.most_common(1)[0][0] for artist, c in counters.items()}
+
+
+def resolve_genre(primary_artist: str, artist_genres: Dict[str, str]) -> Tuple[str, bool]:
+    """Zwraca (gatunek, czy_zgadnięty). Kolejność: obecna baza → ARTIST_GENRE_MAP → domyślny."""
+    known = artist_genres.get(normalize_str(primary_artist))
+    if known:
+        return known, False
+    mapped = ARTIST_GENRE_MAP.get(primary_artist)
+    if mapped:
+        return mapped, False
+    return DEFAULT_GENRE, True
+
+
+def parse_playlist_item(item: Dict) -> Optional[Dict]:
+    """Zamienia pozycję z playlisty na rekord utworu (bez numeru i gatunku).
+
+    Zwraca None dla pozycji, które nie są zwykłymi utworami Spotify (pliki lokalne,
+    odcinki podcastów, niedostępne utwory bez tytułu) — inaczej byłyby
+    dodawane jako "nowe" przy każdym uruchomieniu.
+    """
+    it = item.get("itemV2", {}).get("data", {}) or {}
+    track_uri = it.get("uri", "") or ""
+    title = (it.get("name") or "").strip()
+    if not track_uri.startswith("spotify:track:") or not title:
+        return None
+    track_id = extract_track_id(track_uri)
+
+    artist_items = (it.get("artists") or {}).get("items", [])
+    artists_list = [a["profile"]["name"] for a in artist_items if a.get("profile", {}).get("name")]
+    primary_artist = artists_list[0] if artists_list else "Nieznany wykonawca"
+    artist_display = ", ".join(artists_list) if artists_list else primary_artist
+
+    album_obj = it.get("albumOfTrack", {}) or {}
+    album_name = (album_obj.get("name") or "").strip()
+
+    iso_date = (album_obj.get("date") or {}).get("isoString") or ""
+    release_year = iso_date[:4] if len(iso_date) >= 4 else ""
+
+    dur_ms = (it.get("trackDuration") or {}).get("totalMilliseconds") or 0
+    dur_sec = int(round(dur_ms / 1000.0))
+
+    added_at = (item.get("addedAt") or {}).get("isoString") or ""
+    added_date = added_at[:10] if len(added_at) >= 10 else ""
+
+    # Wybór okładki (preferowane ~300px)
+    sources = (album_obj.get("coverArt") or {}).get("sources") or []
+    cover_url = ""
+    for s in sources:
+        if s.get("width") == 300:
+            cover_url = s.get("url")
+            break
+    if not cover_url and sources:
+        cover_url = sources[0].get("url", "")
+
+    slug = slugify(primary_artist, album_name or title)
+
+    return {
+        "artist": artist_display,
+        "primaryArtist": primary_artist,
+        "artists": artists_list,
+        "title": title,
+        "album": album_name,
+        "releaseYear": release_year,
+        "durationSeconds": dur_sec,
+        "durationMs": dur_ms,
+        "cover": f"assets/covers/{slug}.jpg",
+        "addedDate": added_date,
+        "spotifyUrl": f"https://open.spotify.com/track/{track_id}",
+        "_coverUrl": cover_url,
+    }
 
 
 def run_inspect() -> None:
@@ -291,9 +331,14 @@ def run_inspect() -> None:
     print("PIOSENKA TYGODNIA — SPRAWDZANIE NOWYCH UTWORÓW W PLAYLIŚCIE SPOTIFY")
     print("=" * 80)
 
+    if Image is None:
+        print("[Uwaga] Brak biblioteki Pillow — okładki zostaną zapisane bez zmniejszania.")
+        print("        Zainstaluj ją poleceniem: pip install pillow\n")
+
     # 1. Wczytanie obecnej bazy
     existing_tracks = load_existing_tracks()
     existing_ids, existing_keys = build_existing_indexes(existing_tracks)
+    artist_genres = build_artist_genres(existing_tracks)
     max_order = max([t.get("order", 0) for t in existing_tracks] or [0])
     print(f"Obecny stan bazy: {len(existing_tracks)} utworów (najwyższy numer: #{max_order}).")
 
@@ -302,112 +347,65 @@ def run_inspect() -> None:
     print(f"Liczba utworów w playliście Spotify: {len(playlist_items)}.")
 
     # 3. Wykrycie nowych utworów z zachowaniem kolejności
-    new_items = []
+    new_tracks: List[Dict] = []
+    guessed_genres: List[Tuple[int, str]] = []
+    download_tasks: Dict[str, str] = {}
+    skipped_non_tracks = 0
+
     for item in playlist_items:
-        it = item.get("itemV2", {}).get("data", {})
-        track_uri = it.get("uri", "")
-        track_id = extract_track_id(track_uri)
-
-        artist_items = it.get("artists", {}).get("items", [])
-        artists_list = [a["profile"]["name"] for a in artist_items if a.get("profile", {}).get("name")]
-        primary_artist = artists_list[0] if artists_list else "Nieznany wykonawca"
-        title = it.get("name", "").strip()
-
-        # Sprawdzenie czy utwór już jest w bazie
-        if track_id and track_id in existing_ids:
-            continue
-        norm_key = (normalize_str(primary_artist), normalize_str(title))
-        if norm_key in existing_keys:
+        track = parse_playlist_item(item)
+        if track is None:
+            skipped_non_tracks += 1
             continue
 
-        new_items.append(item)
+        track_id = extract_track_id(track["spotifyUrl"])
+        key = track_key(track)
+        if track_id in existing_ids or key in existing_keys:
+            continue
+        # Dopisujemy od razu, by ten sam utwór występujący dwa razy wśród nowych nie został dodany podwójnie
+        existing_ids.add(track_id)
+        existing_keys.add(key)
 
-    if not new_items:
+        order_num = max_order + len(new_tracks) + 1
+        genre, guessed = resolve_genre(track["primaryArtist"], artist_genres)
+        if guessed:
+            guessed_genres.append((order_num, track["primaryArtist"]))
+
+        cover_url = track.pop("_coverUrl")
+        if cover_url:
+            download_tasks[os.path.join(BASE_DIR, track["cover"])] = cover_url
+
+        track["order"] = order_num
+        track["genre"] = genre
+        new_tracks.append({k: track[k] for k in TRACK_FIELDS})  # kolejność pól jak w data.js
+
+    if skipped_non_tracks:
+        print(f"Pominięto {skipped_non_tracks} pozycji, które nie są utworami Spotify (pliki lokalne, niedostępne itp.).")
+
+    if not new_tracks:
+        write_json(UPDATE_JSON_PATH, [])
         print("\nBrak nowych utworów. Twoja baza danych jest w 100% aktualna!")
         return
 
-    print(f"\nZnaleziono {len(new_items)} nowych utworów do dodania!")
+    print(f"\nZnaleziono {len(new_tracks)} nowych utworów do dodania!")
 
-    # 4. Przetworzenie nowych utworów i pobranie okładek
-    new_tracks = []
-    download_tasks = {}
-
-    for idx, item in enumerate(new_items):
-        order_num = max_order + idx + 1
-        it = item.get("itemV2", {}).get("data", {})
-
-        artist_items = it.get("artists", {}).get("items", [])
-        artists_list = [a["profile"]["name"] for a in artist_items if a.get("profile", {}).get("name")]
-        primary_artist = artists_list[0] if artists_list else "Nieznany wykonawca"
-        artist_display = ", ".join(artists_list) if artists_list else primary_artist
-
-        title = it.get("name", "").strip()
-        album_obj = it.get("albumOfTrack", {}) or {}
-        album_name = album_obj.get("name", "").strip()
-
-        iso_date = (album_obj.get("date") or {}).get("isoString") or ""
-        release_year = iso_date[:4] if len(iso_date) >= 4 else ""
-
-        dur_ms = (it.get("trackDuration") or {}).get("totalMilliseconds") or 0
-        dur_sec = int(round(dur_ms / 1000.0))
-
-        added_at = (item.get("addedAt") or {}).get("isoString") or ""
-        added_date = added_at[:10] if len(added_at) >= 10 else ""
-
-        track_uri = it.get("uri", "")
-        track_id = extract_track_id(track_uri)
-        spotify_url = f"https://open.spotify.com/track/{track_id}" if track_id else ""
-
-        # Wybór okładki (preferowane ~300px)
-        sources = (album_obj.get("coverArt") or {}).get("sources") or []
-        cover_url = ""
-        for s in sources:
-            if s.get("width") == 300:
-                cover_url = s.get("url")
-                break
-        if not cover_url and sources:
-            cover_url = sources[0].get("url", "")
-
-        slug = slugify(primary_artist, album_name or title)
-        rel_cover = f"assets/covers/{slug}.jpg"
-        full_cover = os.path.join(BASE_DIR, rel_cover)
-        if cover_url:
-            download_tasks[full_cover] = (cover_url, rel_cover)
-
-        genre = ARTIST_GENRE_MAP.get(primary_artist, "Rock")
-
-        new_tracks.append({
-            "order": order_num,
-            "artist": artist_display,
-            "primaryArtist": primary_artist,
-            "artists": artists_list,
-            "title": title,
-            "album": album_name,
-            "releaseYear": release_year,
-            "durationSeconds": dur_sec,
-            "durationMs": dur_ms,
-            "genre": genre,
-            "cover": rel_cover,
-            "addedDate": added_date,
-            "spotifyUrl": spotify_url,
-        })
-
-    # Pobieranie okładek
+    # 4. Pobieranie okładek
+    failed_covers = []
     if download_tasks:
         print(f"\nPobieranie i optymalizowanie okładek ({len(download_tasks)} plików)...")
         with ThreadPoolExecutor(max_workers=8) as ex:
             futures = {
                 ex.submit(download_and_optimize_image, url, dest): dest
-                for dest, (url, _) in download_tasks.items()
+                for dest, url in download_tasks.items()
             }
             for fut in as_completed(futures):
-                fut.result()
+                if not fut.result():
+                    failed_covers.append(os.path.relpath(futures[fut], BASE_DIR))
 
-    # Zapis do update.json (oraz opcjonalnie update.js jako fallback)
-    with open(UPDATE_JSON_PATH, "w", encoding="utf-8") as f:
-        json.dump(new_tracks, f, ensure_ascii=False, indent=2)
+    write_json(UPDATE_JSON_PATH, new_tracks)
 
     # 5. Wyświetlenie informacji na ekranie
+    guessed_orders = {order for order, _ in guessed_genres}
     separator_len = 110
     print("\n" + "=" * separator_len)
     print("NOWE UTWORY GOTOWE DO DODANIA:")
@@ -424,7 +422,7 @@ def run_inspect() -> None:
         tit = t['title'][:24]
         alb = (t.get('album') or '-')[:24]
         yr = t['releaseYear'] or "----"
-        gen = t['genre'][:16]
+        gen = (t['genre'] + (" (?)" if t['order'] in guessed_orders else ""))[:16]
         dur = format_duration(t['durationSeconds'])
         print(
             f"{order_str:<6} | {art:<22} | {tit:<24} | "
@@ -434,6 +432,19 @@ def run_inspect() -> None:
     print("-" * separator_len)
     print(f"\n[OK] Zapisano {len(new_tracks)} utworów do: {os.path.relpath(UPDATE_JSON_PATH, BASE_DIR)}")
     print(f"[OK] Okładki pobrane do: {os.path.relpath(COVERS_DIR, BASE_DIR)}")
+
+    if failed_covers:
+        print(f"\n[Ostrzeżenie] Nie udało się pobrać {len(failed_covers)} okładek:")
+        for path in sorted(failed_covers):
+            print(f"    - {path}")
+        print("    Uruchom skrypt ponownie, aby spróbować jeszcze raz.")
+
+    if guessed_genres:
+        print(f"\n[Do sprawdzenia] Nieznani wykonawcy — gatunek ustawiony domyślnie na „{DEFAULT_GENRE}” (oznaczone „(?)”):")
+        for order, artist in guessed_genres:
+            print(f"    #{order}  {artist}")
+        print("    Popraw gatunek w update.json, a na stałe dopisz wykonawcę do ARTIST_GENRE_MAP w scripts/build_data.py.")
+
     print("\nJeśli wszystko się zgadza (możesz też zmodyfikować gatunek/dane w update.json),")
     print("uruchom poniższe polecenie, aby zaktualizować stronę:")
     print("\n    python3 ./scripts/update.py --run\n")
@@ -445,37 +456,23 @@ def run_apply() -> None:
     print("PIOSENKA TYGODNIA — AKTUALIZACJA BAZY DANYCH (--run)")
     print("=" * 80)
 
-    # Sprawdzenie obecności pliku update.json (lub update.js)
-    target_file = None
-    if os.path.exists(UPDATE_JSON_PATH):
-        target_file = UPDATE_JSON_PATH
-    elif os.path.exists(UPDATE_JS_PATH):
-        target_file = UPDATE_JS_PATH
-
-    if not target_file:
+    if not os.path.exists(UPDATE_JSON_PATH):
         print(f"[BŁĄD] Nie znaleziono pliku: {UPDATE_JSON_PATH}")
         print("Najpierw uruchom `python3 ./scripts/update.py` aby pobrać nowe utwory.")
         sys.exit(1)
 
-    with open(target_file, "r", encoding="utf-8") as f:
-        raw_text = f.read().strip()
-
-    # Obsługa czystego JSON lub ewentualnego formatu JS
-    if raw_text.startswith("window.") or "=" in raw_text[:50]:
-        m = re.search(r"=\s*(\[[\s\S]*?\])\s*;?\s*$", raw_text)
-        if m:
-            raw_text = m.group(1)
-
     try:
-        data_to_add = json.loads(raw_text)
+        with open(UPDATE_JSON_PATH, "r", encoding="utf-8") as f:
+            data_to_add = json.load(f)
     except json.JSONDecodeError as e:
-        print(f"[BŁĄD] Nieprawidłowy format JSON w {target_file}: {e}")
+        print(f"[BŁĄD] Nieprawidłowy format JSON w {UPDATE_JSON_PATH}: {e}")
         sys.exit(1)
 
-    if isinstance(data_to_add, dict) and "tracks" in data_to_add:
-        data_to_add = data_to_add["tracks"]
+    if not isinstance(data_to_add, list):
+        print(f"[BŁĄD] {UPDATE_JSON_PATH} powinien zawierać listę utworów.")
+        sys.exit(1)
 
-    if not isinstance(data_to_add, list) or len(data_to_add) == 0:
+    if not data_to_add:
         print("[INFO] Plik aktualizacji jest pusty. Brak utworów do dodania.")
         return
 
@@ -486,28 +483,25 @@ def run_apply() -> None:
 
     # Weryfikacja i ponowne ponumerowanie, aby uniknąć przerw lub duplikatów
     verified_to_add = []
-    skipped_count = 0
 
-    for idx, t in enumerate(data_to_add):
+    for t in data_to_add:
         tid = extract_track_id(t.get("spotifyUrl", ""))
-        artist = normalize_str(t.get("primaryArtist", "") or t.get("artist", ""))
-        title = normalize_str(t.get("title", ""))
+        key = track_key(t)
 
-        if (tid and tid in existing_ids) or ((artist, title) in existing_keys):
+        if (tid and tid in existing_ids) or key in existing_keys:
             print(f"  [Pominięto duplikat]: {t.get('artist')} - {t.get('title')}")
-            skipped_count += 1
             continue
+        if tid:
+            existing_ids.add(tid)
+        existing_keys.add(key)
 
-        new_order = current_max_order + len(verified_to_add) + 1
-        t["order"] = new_order
+        t["order"] = current_max_order + len(verified_to_add) + 1
         verified_to_add.append(t)
 
         # Sprawdzenie czy okładka istnieje
         cover_rel = t.get("cover", "")
-        if cover_rel:
-            cover_full = os.path.join(BASE_DIR, cover_rel)
-            if not os.path.exists(cover_full):
-                print(f"  [Ostrzeżenie] Brak pliku okładki: {cover_rel}")
+        if cover_rel and not os.path.exists(os.path.join(BASE_DIR, cover_rel)):
+            print(f"  [Ostrzeżenie] Brak pliku okładki: {cover_rel}")
 
     if not verified_to_add:
         print("[INFO] Wszystkie utwory z pliku aktualizacji znajdują się już w bazie danych.")
@@ -525,12 +519,16 @@ def run_apply() -> None:
     print(f"     Łącznie w bazie: {new_total} utworów")
 
     # Aktualizacja index.html
-    update_index_html(new_total, new_max_order)
+    missing = update_index_html(new_total, new_max_order)
     print(f"[OK] Zaktualizowano liczniki w {os.path.relpath(INDEX_HTML_PATH, BASE_DIR)}")
+    if missing:
+        print("  [Ostrzeżenie] Nie znaleziono w index.html (te liczniki NIE zostały zaktualizowane):")
+        for label in missing:
+            print(f"    - {label}")
+        print("  Prawdopodobnie zmienił się tekst strony — popraw wzorce w update_index_html().")
 
     # Czyszczenie update.json (zostawiamy pustą tablicę po wdrożeniu)
-    with open(UPDATE_JSON_PATH, "w", encoding="utf-8") as f:
-        json.dump([], f, ensure_ascii=False, indent=2)
+    write_json(UPDATE_JSON_PATH, [])
 
     print("\n" + "=" * 80)
     print("SUKCES! Baza danych i strona zostały zaktualizowane.")

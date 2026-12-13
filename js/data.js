@@ -1,4 +1,4 @@
-// Piosenka Tygodnia — Spotify playlist dataset (610 tracks, covers, genres, durations)
+// Piosenka Tygodnia — Spotify playlist dataset (620 tracks, covers, genres, durations)
 window.PIOSENKA_DATA = [
   {
     "order": 1,
@@ -443,7 +443,7 @@ window.PIOSENKA_DATA = [
     "durationSeconds": 161,
     "durationMs": 161000,
     "genre": "Poezja śpiewana",
-    "cover": "assets/covers/-e244d46e.jpg",
+    "cover": "assets/covers/vladimir-vysotskii-vladimir-vysotskii-i-ansambl-melodii-e244d46e.jpg",
     "addedDate": "2024-01-21",
     "spotifyUrl": "https://open.spotify.com/track/1v8svg3DHRexjqh1vw9Jn1"
   },
@@ -2537,7 +2537,7 @@ window.PIOSENKA_DATA = [
     "durationSeconds": 452,
     "durationMs": 452374,
     "genre": "Rock progresywny",
-    "cover": "assets/covers/bj-rn-riis-forever-comes-to-an-end-1e0ecb34.jpg",
+    "cover": "assets/covers/bjorn-riis-forever-comes-to-an-end-1e0ecb34.jpg",
     "addedDate": "2024-01-21",
     "spotifyUrl": "https://open.spotify.com/track/3sLhHmF8St2yvwobowFZTC"
   },
@@ -3857,7 +3857,7 @@ window.PIOSENKA_DATA = [
     "durationSeconds": 276,
     "durationMs": 275706,
     "genre": "Folk",
-    "cover": "assets/covers/eiv-r-sl-r-ac942935.jpg",
+    "cover": "assets/covers/eivor-slor-ac942935.jpg",
     "addedDate": "2024-04-05",
     "spotifyUrl": "https://open.spotify.com/track/2Ub3iLUE6ZqM1LnMi0Zl85"
   },
@@ -4725,7 +4725,7 @@ window.PIOSENKA_DATA = [
     "durationSeconds": 288,
     "durationMs": 287520,
     "genre": "Folk",
-    "cover": "assets/covers/mari-boine-idjagie-as-in-the-hand-of-the-night-896155da.jpg",
+    "cover": "assets/covers/mari-boine-idjagie-d-as-in-the-hand-of-the-night-896155da.jpg",
     "addedDate": "2024-06-16",
     "spotifyUrl": "https://open.spotify.com/track/1Y5apN70zlTv62M09p8xOG"
   },
@@ -5106,7 +5106,7 @@ window.PIOSENKA_DATA = [
     "durationSeconds": 299,
     "durationMs": 299426,
     "genre": "Jazz",
-    "cover": "assets/covers/nils-petter-molv-r-khmer-55674394.jpg",
+    "cover": "assets/covers/nils-petter-molvaer-khmer-55674394.jpg",
     "addedDate": "2024-08-02",
     "spotifyUrl": "https://open.spotify.com/track/5VXs7VjhKyExWRE9pAFagq"
   },
@@ -5158,7 +5158,7 @@ window.PIOSENKA_DATA = [
     "durationSeconds": 271,
     "durationMs": 271108,
     "genre": "Alternatywa / Indie",
-    "cover": "assets/covers/holy-h-ly-z-sensem-bez-sensu-74c4b47c.jpg",
+    "cover": "assets/covers/holy-holy-z-sensem-bez-sensu-74c4b47c.jpg",
     "addedDate": "2024-08-14",
     "spotifyUrl": "https://open.spotify.com/track/69EdlhXbIJDipBdeVWYfoe"
   },
@@ -8437,7 +8437,7 @@ window.PIOSENKA_DATA = [
     "durationSeconds": 284,
     "durationMs": 284002,
     "genre": "Alternatywa / Indie",
-    "cover": "assets/covers/kino-0f8b401a.jpg",
+    "cover": "assets/covers/kino-gruppa-krovi-0f8b401a.jpg",
     "addedDate": "2025-11-27",
     "spotifyUrl": "https://open.spotify.com/track/4iRg9tHDgmRPvv56IC46Pl"
   },
@@ -9382,7 +9382,7 @@ window.PIOSENKA_DATA = [
     "durationSeconds": 289,
     "durationMs": 288666,
     "genre": "Muzyka elektroniczna",
-    "cover": "assets/covers/susanne-sundf-r-the-brothel-c7b4911e.jpg",
+    "cover": "assets/covers/susanne-sundfor-the-brothel-c7b4911e.jpg",
     "addedDate": "2026-04-21",
     "spotifyUrl": "https://open.spotify.com/track/1lQPpjojOBqJoQaP7jQv5e"
   },
@@ -10493,5 +10493,175 @@ window.PIOSENKA_DATA = [
     "cover": "assets/covers/beth-gibbons-lives-outgrown-d243dee6.jpg",
     "addedDate": "2026-10-31",
     "spotifyUrl": "https://open.spotify.com/track/14RAbRapI0AOy2Vx95UsO6"
+  },
+  {
+    "order": 611,
+    "artist": "Huta Plastiku",
+    "primaryArtist": "Huta Plastiku",
+    "artists": [
+      "Huta Plastiku"
+    ],
+    "title": "Bezlubie",
+    "album": "Bezlubie",
+    "releaseYear": "2016",
+    "durationSeconds": 453,
+    "durationMs": 453164,
+    "genre": "Rock",
+    "cover": "assets/covers/huta-plastiku-bezlubie-306f3bf4.jpg",
+    "addedDate": "2026-11-21",
+    "spotifyUrl": "https://open.spotify.com/track/5vI5UQGCW8UyPYiwUL91GJ"
+  },
+  {
+    "order": 612,
+    "artist": "ASHES dIVIDE",
+    "primaryArtist": "ASHES dIVIDE",
+    "artists": [
+      "ASHES dIVIDE"
+    ],
+    "title": "Ritual",
+    "album": "Keep Telling Myself It's Alright",
+    "releaseYear": "2008",
+    "durationSeconds": 236,
+    "durationMs": 235960,
+    "genre": "Rock",
+    "cover": "assets/covers/ashes-divide-keep-telling-myself-it-s-alright-8ed33c3b.jpg",
+    "addedDate": "2026-11-21",
+    "spotifyUrl": "https://open.spotify.com/track/3zlrYxX8SlghKbXWTbUvUg"
+  },
+  {
+    "order": 613,
+    "artist": "Editors",
+    "primaryArtist": "Editors",
+    "artists": [
+      "Editors"
+    ],
+    "title": "Vibe",
+    "album": "EBM",
+    "releaseYear": "2022",
+    "durationSeconds": 220,
+    "durationMs": 219946,
+    "genre": "Alternatywa / Indie",
+    "cover": "assets/covers/editors-ebm-576552e6.jpg",
+    "addedDate": "2026-11-21",
+    "spotifyUrl": "https://open.spotify.com/track/02RZS72adn3pzZXDFtFjPA"
+  },
+  {
+    "order": 614,
+    "artist": "Naxatras",
+    "primaryArtist": "Naxatras",
+    "artists": [
+      "Naxatras"
+    ],
+    "title": "Waves - Live at Technopolis",
+    "album": "Moon Incantations (Live at Technopolis)",
+    "releaseYear": "2026",
+    "durationSeconds": 440,
+    "durationMs": 439945,
+    "genre": "Rock progresywny",
+    "cover": "assets/covers/naxatras-moon-incantations-live-at-technopolis-d76e699e.jpg",
+    "addedDate": "2026-11-21",
+    "spotifyUrl": "https://open.spotify.com/track/749Vqnz0lz73oStTqFbaae"
+  },
+  {
+    "order": 615,
+    "artist": "Nebelung",
+    "primaryArtist": "Nebelung",
+    "artists": [
+      "Nebelung"
+    ],
+    "title": "Nachtgewalt",
+    "album": "Palingenesis",
+    "releaseYear": "2014",
+    "durationSeconds": 431,
+    "durationMs": 431093,
+    "genre": "Rock",
+    "cover": "assets/covers/nebelung-palingenesis-4110430a.jpg",
+    "addedDate": "2026-11-21",
+    "spotifyUrl": "https://open.spotify.com/track/3j2ZxOhtrM2DbBcVLPqdkk"
+  },
+  {
+    "order": 616,
+    "artist": "Everything But The Girl",
+    "primaryArtist": "Everything But The Girl",
+    "artists": [
+      "Everything But The Girl"
+    ],
+    "title": "Young And Dumb",
+    "album": "Young And Dumb",
+    "releaseYear": "2026",
+    "durationSeconds": 157,
+    "durationMs": 157173,
+    "genre": "Rock",
+    "cover": "assets/covers/everything-but-the-girl-young-and-dumb-1695fda2.jpg",
+    "addedDate": "2026-11-21",
+    "spotifyUrl": "https://open.spotify.com/track/4b3EgGk2hdOQwBHvFQUTmJ"
+  },
+  {
+    "order": 617,
+    "artist": "Coma",
+    "primaryArtist": "Coma",
+    "artists": [
+      "Coma"
+    ],
+    "title": "Leszek Żukowski",
+    "album": "Pierwsze Wyjście z Mroku",
+    "releaseYear": "2004",
+    "durationSeconds": 495,
+    "durationMs": 495133,
+    "genre": "Alternatywa / Indie",
+    "cover": "assets/covers/coma-pierwsze-wyjscie-z-mroku-1cd535c7.jpg",
+    "addedDate": "2026-11-21",
+    "spotifyUrl": "https://open.spotify.com/track/4SsiC8a6tccHyIUevr6c9A"
+  },
+  {
+    "order": 618,
+    "artist": "Humble Pie",
+    "primaryArtist": "Humble Pie",
+    "artists": [
+      "Humble Pie"
+    ],
+    "title": "Live With Me",
+    "album": "Humble Pie",
+    "releaseYear": "1970",
+    "durationSeconds": 474,
+    "durationMs": 474066,
+    "genre": "Rock",
+    "cover": "assets/covers/humble-pie-humble-pie-b5e6422e.jpg",
+    "addedDate": "2026-11-24",
+    "spotifyUrl": "https://open.spotify.com/track/2lMva3tTgQostvWbuOWyAW"
+  },
+  {
+    "order": 619,
+    "artist": "Alberta Hunter",
+    "primaryArtist": "Alberta Hunter",
+    "artists": [
+      "Alberta Hunter"
+    ],
+    "title": "Amtrak Blues",
+    "album": "Amtrak Blues",
+    "releaseYear": "1978",
+    "durationSeconds": 202,
+    "durationMs": 201760,
+    "genre": "Blues",
+    "cover": "assets/covers/alberta-hunter-amtrak-blues-b52c02cc.jpg",
+    "addedDate": "2026-11-24",
+    "spotifyUrl": "https://open.spotify.com/track/30Nxnaol3CGzROUHExZCgw"
+  },
+  {
+    "order": 620,
+    "artist": "Soen",
+    "primaryArtist": "Soen",
+    "artists": [
+      "Soen"
+    ],
+    "title": "Sincere",
+    "album": "Memorial",
+    "releaseYear": "2023",
+    "durationSeconds": 275,
+    "durationMs": 275426,
+    "genre": "Metal",
+    "cover": "assets/covers/soen-memorial-7672115e.jpg",
+    "addedDate": "2026-11-27",
+    "spotifyUrl": "https://open.spotify.com/track/4JTrPZdctuZLT067V37est"
   }
 ];

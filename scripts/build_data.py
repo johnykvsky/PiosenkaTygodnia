@@ -10,24 +10,39 @@ import json
 import os
 import re
 import subprocess
-import unicodedata
+import tempfile
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from PIL import Image
+
+# Pillow is optional: without it covers are saved as downloaded (Spotify serves JPEGs),
+# just not resized. Importing this module must never fail because of it, since
+# update.py imports its helpers and genre map from here.
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+
+# Required (unlike Pillow): cover file names depend on it, so running without it
+# would silently produce different names and duplicate covers.
+try:
+    from unidecode import unidecode
+except ImportError:
+    raise SystemExit(
+        "Missing the 'unidecode' library (needed for cover file names).\n"
+        "Install it: sudo pacman -S python-unidecode   (or: pip install Unidecode)"
+    )
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COVERS_DIR = os.path.join(BASE_DIR, "assets", "covers")
 DATA_JS_PATH = os.path.join(BASE_DIR, "js", "data.js")
 RAW_CACHE_PATH = os.path.join(BASE_DIR, "scripts", "spotify_playlist_raw.json")
 
-os.makedirs(COVERS_DIR, exist_ok=True)
-os.makedirs(os.path.join(BASE_DIR, "js"), exist_ok=True)
-os.makedirs(os.path.join(BASE_DIR, "scripts"), exist_ok=True)
-
 PLAYLIST_ID = "0FrlCdqFAI5kqSDjKh1oJ5"
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 TARGET_MIN_SIDE = 200
 JPEG_QUALITY = 85
+MIN_COVER_BYTES = 1000
+JPEG_MAGIC = b"\xff\xd8\xff"
 
 # Curated genre classification for all 500 primary artists on the playlist
 ARTIST_GENRE_MAP = {
@@ -564,29 +579,83 @@ ARTIST_GENRE_MAP = {
 
 
 def slugify(artist: str, album: str) -> str:
-    raw = f"{artist}-{album}".lower()
-    pl_map = str.maketrans("ąćęłńóśźż", "acelnoszz")
-    raw = raw.translate(pl_map)
-    raw = unicodedata.normalize("NFD", raw)
-    raw = "".join(ch for ch in raw if unicodedata.category(ch) != "Mn")
+    """Cover file name: transliterated "artist-album" (any script → ASCII) + short hash.
+
+    The hash is computed from the original text, so it stays stable and unique
+    even if the transliteration ever changes.
+    """
+    raw = unidecode(f"{artist}-{album}").lower()
     slug = re.sub(r"[^a-z0-9]+", "-", raw).strip("-")
     h = hashlib.md5(f"{artist}|{album}".encode("utf-8")).hexdigest()[:8]
     return f"{slug[:55]}-{h}"
 
 
-def download_and_optimize_image(url: str, dest: str) -> bool:
-    if os.path.exists(dest) and os.path.getsize(dest) > 1500:
-        return True
+def write_text_atomic(path: str, text: str) -> None:
+    """Write a text file via a temp file + rename, so a crash never leaves it half-written."""
+    directory = os.path.dirname(path) or "."
+    # mkstemp always creates 0600 files; keep the original file's permissions
+    # (or the normal umask-based ones for a new file) so the web server can still read it.
     try:
+        mode = os.stat(path).st_mode & 0o777
+    except FileNotFoundError:
+        umask = os.umask(0)
+        os.umask(umask)
+        mode = 0o666 & ~umask
+    fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".tmp-", suffix=os.path.basename(path))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(tmp_path, mode)
+        os.replace(tmp_path, path)
+    except BaseException:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise
+
+
+def is_valid_cover(path: str) -> bool:
+    """A cover counts as present only if it is a real JPEG of reasonable size."""
+    try:
+        if os.path.getsize(path) <= MIN_COVER_BYTES:
+            return False
+        with open(path, "rb") as f:
+            return f.read(3) == JPEG_MAGIC
+    except OSError:
+        return False
+
+
+def download_and_optimize_image(url: str, dest: str) -> bool:
+    """Download a cover to `dest` as an optimized JPEG.
+
+    Downloads to a side file first, so `dest` only ever holds a validated image:
+    a failed or error-page download never gets mistaken for a good cover later.
+    """
+    if is_valid_cover(dest):
+        return True
+    if not url:
+        return False
+
+    raw_path = dest + ".part"
+    tmp_path = dest + ".tmp.jpg"
+    try:
+        # -f: fail on HTTP errors instead of saving the error page as the image
         subprocess.run(
-            ["curl", "-sL", "-A", USER_AGENT, "-o", dest, url],
+            ["curl", "-fsSL", "-A", USER_AGENT, "-o", raw_path, url],
             check=True,
-            timeout=15,
+            timeout=20,
         )
-        if not os.path.exists(dest) or os.path.getsize(dest) <= 1000:
+        if not os.path.exists(raw_path) or os.path.getsize(raw_path) <= MIN_COVER_BYTES:
+            print(f"  [!] Cover too small or empty: {url}")
             return False
 
-        with Image.open(dest) as img:
+        if Image is None:
+            if not is_valid_cover(raw_path):
+                print(f"  [!] Downloaded cover is not a JPEG: {url}")
+                return False
+            os.replace(raw_path, dest)
+            return True
+
+        with Image.open(raw_path) as img:
             w, h = img.size
             if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
                 rgba = img.convert("RGBA")
@@ -603,12 +672,16 @@ def download_and_optimize_image(url: str, dest: str) -> bool:
                 new_h = max(TARGET_MIN_SIDE, int(round(h * scale)))
                 img = img.resize((new_w, new_h), Image.Resampling.LANCZOS)
 
-            tmp_path = dest + ".tmp.jpg"
             img.save(tmp_path, format="JPEG", quality=JPEG_QUALITY, optimize=True, progressive=True)
         os.replace(tmp_path, dest)
         return True
-    except Exception:
+    except Exception as e:
+        print(f"  [!] Cover download failed ({url} -> {dest}): {e}")
         return False
+    finally:
+        for leftover in (raw_path, tmp_path):
+            if os.path.exists(leftover):
+                os.remove(leftover)
 
 
 def fetch_spotify_playlist():
@@ -669,6 +742,9 @@ def fetch_spotify_playlist():
 
 
 def main():
+    os.makedirs(COVERS_DIR, exist_ok=True)
+    os.makedirs(os.path.join(BASE_DIR, "js"), exist_ok=True)
+
     raw_items = fetch_spotify_playlist()
     print(f"Loaded {len(raw_items)} playlist items.")
 
@@ -746,9 +822,11 @@ def main():
 
     print(f"Covers downloaded/verified: {ok_count}/{len(download_tasks)}")
 
-    with open(DATA_JS_PATH, "w", encoding="utf-8") as f:
-        f.write("// Piosenka Tygodnia — Spotify playlist dataset (604 tracks, covers, genres, durations)\n")
-        f.write("window.PIOSENKA_DATA = " + json.dumps(tracks_data, ensure_ascii=False, indent=2) + ";\n")
+    write_text_atomic(
+        DATA_JS_PATH,
+        f"// Piosenka Tygodnia — Spotify playlist dataset ({len(tracks_data)} tracks, covers, genres, durations)\n"
+        "window.PIOSENKA_DATA = " + json.dumps(tracks_data, ensure_ascii=False, indent=2) + ";\n",
+    )
 
     print(f"Wrote {len(tracks_data)} tracks to {DATA_JS_PATH}")
 
